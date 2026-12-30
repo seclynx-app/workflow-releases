@@ -1,0 +1,57 @@
+name: Release and access audit
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'seclynx-app/workflow-releases' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify the signed workflow and the published copy
+        run: |
+          node --input-type=module <<'NODE'
+          import {createHash,verify} from 'node:crypto'
+          const key='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAP/Jr+GFaBkpOoNm7YkxECpsivUgjWhWeAXP/D1ADcVo=\n-----END PUBLIC KEY-----\n'
+          const signature=Buffer.from('/rR65Pv36UIkOD/gQBGPpbqWPg7vHlyQJKb6Q7Pe9pQd5MFtWtoUHeWEpI4vqebvq7cvEMrSzNS/XFPagPIgCw==','base64')
+          for(const sha of ['d8ec7782a27cd235ef6badeeebfcb0e9c6c170cb',process.env.GITHUB_SHA]){
+            const r=await fetch('https://raw.githubusercontent.com/seclynx-app/workflow-releases/'+sha+'/seclynx.yml',{redirect:'error',signal:AbortSignal.timeout(15000)})
+            if(!r.ok)throw Error('Release unavailable: '+r.status)
+            const data=Buffer.from(await r.arrayBuffer())
+            if(createHash('sha256').update(data).digest('hex')!=='26edbdad4893eceb1314b66ead1ea6afef4515731bc0d9fac4683de765c9257e'||!verify(null,data,key,signature))throw Error('Unexpected release bytes')
+          }
+          console.log('Release digest and detached signatures verified.')
+          NODE
+      - name: Check GitHub App identity and permissions
+        if: always()
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          const r=await fetch('https://api.github.com/apps/seclynx-security',{redirect:'error',signal:AbortSignal.timeout(15000)})
+          if(!r.ok)throw Error('Cannot verify registration: '+r.status)
+          const a=await r.json()
+          assert.equal(a.id,6447018)
+          assert.equal(a.slug,'seclynx-security')
+          assert.equal(a.owner.login,'rookzo')
+          assert.deepEqual(a.permissions,{metadata:'read',checks:'read',deployments:'read',vulnerability_alerts:'read'})
+          console.log('Registration matches the reviewed permission set.')
+          NODE
+      - name: Pilot minimal CI evidence for this public revision
+        if: always()
+        run: |
+          node --input-type=module <<'NODE'
+          import {appendFileSync} from 'node:fs'
+          const sha=process.env.GITHUB_SHA
+          const r=await fetch('https://api.github.com/repos/seclynx-app/workflow-releases/commits/'+sha+'/check-runs?per_page=100',{redirect:'error',signal:AbortSignal.timeout(15000)})
+          if(!r.ok)throw Error('Cannot verify public check runs: '+r.status)
+          const data=await r.json()
+          const checks=data.check_runs
+          if(!checks.length||checks.length!==data.total_count||!checks.every(c=>c.head_sha===sha&&Number.isSafeInteger(c.app?.id)))throw Error('Missing or incomplete check evidence')
+          const counts={pending:0,success:0,other:0}
+          for(const c of checks)counts[c.status!=='completed'?'pending':c.conclusion==='success'?'success':'other']++
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY,'Public GitHub CI snapshot for '+sha+' (includes this job in progress)\n\n'+JSON.stringify(counts)+'\n')
+          NODE
