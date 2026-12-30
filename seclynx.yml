@@ -1,0 +1,734 @@
+# SecLynx • local review v1. Review changes to this file before merging.
+# No checkout, no project code, no remote commands, no shared cache.
+name: SecLynx
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+  workflow_dispatch:
+    inputs:
+      file:
+        description: Root dependency manifest
+        type: choice
+        options: [package.json, requirements.txt, requirements-dev.txt, requirements-test.txt, requirements-prod.txt, requirements-production.txt]
+        required: true
+      name:
+        description: Direct package name
+        required: true
+      next:
+        description: Reviewed patch version (x.y.z)
+        required: true
+  schedule:
+    - cron: '37 4 * * *'
+permissions: {}
+concurrency:
+  group: seclynx-v1-${{ github.event.pull_request.number || 'patch' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
+jobs:
+  review:
+    if: github.event_name == 'pull_request_target' && github.event.action != 'closed' && github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      review: ${{ steps.engine.outputs.report }}
+    steps:
+      - id: engine
+        name: Review immutable GitHub objects
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          cd "$(mktemp -d)"
+          cat >package.json <<'END'
+          {"name": "seclynx-local", "private": true, "dependencies": {"@babel/parser": "7.29.21", "acorn": "8.19.2", "eslint-plugin-security": "4.2.1"}}
+          END
+          cat >package-lock.json <<'END'
+          {
+            "lockfileVersion": 3,
+            "requires": true,
+            "packages": {
+              "": {
+                "name": "seclynx-local",
+                "private": true,
+                "dependencies": {
+                  "@babel/parser": "7.29.21",
+                  "acorn": "8.19.2",
+                  "eslint-plugin-security": "4.2.1"
+                }
+              },
+              "node_modules/eslint-plugin-security": {
+                "version": "4.2.1",
+                "resolved": "https://registry.npmjs.org/eslint-plugin-security/-/eslint-plugin-security-4.2.1.tgz",
+                "integrity": "sha512-iF95SSqdSUVTvB7srNXoNeTQIqwfALTn9nmoqJyixSIKqEydlW01Cqb7xNveqE4Zd6YWBoQICQ4FH9NkR1byDg==",
+                "dependencies": {
+                  "safe-regex": "^2.1.1"
+                }
+              },
+              "node_modules/safe-regex": {
+                "version": "2.1.1",
+                "resolved": "https://registry.npmjs.org/safe-regex/-/safe-regex-2.1.1.tgz",
+                "integrity": "sha512-rx+x8AMzKb5Q5lQ95Zoi6ZbJqwCLkqi3XuJXp5P3rT8OEc6sZCJG5AE5dU3lsgRr/F4Bs31jSlVN+j5KrsGu9A==",
+                "dependencies": {
+                  "regexp-tree": "~0.1.1"
+                }
+              },
+              "node_modules/regexp-tree": {
+                "version": "0.1.27",
+                "resolved": "https://registry.npmjs.org/regexp-tree/-/regexp-tree-0.1.27.tgz",
+                "integrity": "sha512-iETxpjK6YoRWJG5o6hXLwvjYAoW+FEZn9os0PD/b6AP6xQwsa/Y7lCVgIixBbUPMfhu+i2LtdeAqVTgGlQarfA=="
+              },
+              "node_modules/acorn": {
+                "version": "8.19.2",
+                "resolved": "https://registry.npmjs.org/acorn/-/acorn-8.19.2.tgz",
+                "integrity": "sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA=="
+              },
+              "node_modules/@babel/parser": {
+                "version": "7.29.21",
+                "resolved": "https://registry.npmjs.org/@babel/parser/-/parser-7.29.21.tgz",
+                "integrity": "sha512-PBD4t1z/yythmTKxpfqMBzoILri96GfWiGk/oB9N6D9dRdX+8MRgv7SWuS2JKGMgqzPv8OmCRjQndxa0y9km7Q==",
+                "dependencies": {
+                  "@babel/types": "^7.29.20"
+                }
+              },
+              "node_modules/@babel/types": {
+                "version": "7.29.20",
+                "resolved": "https://registry.npmjs.org/@babel/types/-/types-7.29.20.tgz",
+                "integrity": "sha512-Ba/6lOf3owPUZdMZL2e28M8VRCJ9MTC8Kni0sIdTAneihvp+frPRIuVDBMktmpx2Wpk74ZH7OYQ+SZq+KN58Kg==",
+                "dependencies": {
+                  "@babel/helper-string-parser": "^7.29.20",
+                  "@babel/helper-validator-identifier": "^7.29.20"
+                }
+              },
+              "node_modules/@babel/helper-validator-identifier": {
+                "version": "7.29.20",
+                "resolved": "https://registry.npmjs.org/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.20.tgz",
+                "integrity": "sha512-k1kpe/n+l8pQW3pgxjRZQbnesfk1DSQpVV7pQ98VEe0EtK4LD79cFg576z6epzA/5WsKv5Gm866TD2tkH2+kvA=="
+              },
+              "node_modules/@babel/helper-string-parser": {
+                "version": "7.29.20",
+                "resolved": "https://registry.npmjs.org/@babel/helper-string-parser/-/helper-string-parser-7.29.20.tgz",
+                "integrity": "sha512-sPRQqeKNPZPktD7DhGmytVyH0Ay2SSAMww5db18ElaHSYjeQAJU6sDteBQSNRK9lJyOMPReVD5AzsFDAE2vhew=="
+              }
+            }
+          }
+          END
+          npm ci --ignore-scripts --no-audit --no-fund --no-update-notifier --loglevel=error
+          node --input-type=module <<'NODE'
+          import {readFileSync,appendFileSync} from 'node:fs'
+          import {createHash} from 'node:crypto'
+          // Read only immutable Git objects referenced by the authenticated PR file list.
+          // Run five fixed upstream ESTree visitors. No repository config or code execution.
+          import {parse} from 'acorn'
+          import {parse as typed} from '@babel/parser'
+          import buffer from 'eslint-plugin-security/rules/detect-new-buffer.js'
+          import markup from 'eslint-plugin-security/rules/detect-disable-mustache-escape.js'
+          import random from 'eslint-plugin-security/rules/detect-pseudoRandomBytes.js'
+          import bounds from 'eslint-plugin-security/rules/detect-buffer-noassert.js'
+          import expression from 'eslint-plugin-security/rules/detect-eval-with-expression.js'
+          import {Buffer} from 'node:buffer'
+          const rules=[buffer,markup,random,bounds,expression]
+          const limit=8192
+          function requireValue(value){if(!value)throw Error('incomplete_js_review')}
+          export function reviewModule(text,commonjs=false,extension=''){
+           const ts=/^(?:[mc]?ts|tsx)$/.test(extension)
+           const jsx=['jsx','tsx'].includes(extension)
+           const max=extension?65536:limit
+           requireValue(typeof text==='string'&&text.length<=max)
+           const tree=ts||jsx?typed(text,{sourceType:commonjs?'unambiguous':'module',errorRecovery:false,attachComment:false,
+           plugins:['estree',...(ts?['typescript']:[]),...(jsx?['jsx']:[])]}).program:parse(text,{ecmaVersion:'latest',sourceType:commonjs?'commonjs':'module'})
+           let reports=0,count=0
+           const listeners=rules.map(rule=>rule.create({report(){reports++}}))
+           function visit(node,parent,depth){
+           if(!node||typeof node.type!=='string')return
+           requireValue(++count<=(extension?16000:2500)&&depth<=96)
+           Object.defineProperty(node,'parent',{value:parent})
+           for(const visitor of listeners)if(Object.hasOwn(visitor,node.type))visitor[node.type](node)
+           for(const child of Object.values(node)){
+           if(Array.isArray(child)){for(const item of child)visit(item,node,depth+1)}
+           else if(child&&typeof child==='object')visit(child,node,depth+1)
+           }
+           }
+           visit(tree,null,0)
+           return reports
+          }
+          async function getBlob(repo,sha,token,max=16384){
+           const r=await fetch('https://api.github.com/repos/'+repo+'/git/blobs/'+sha,{headers:{
+           'User-Agent':'Rookzo-Security',accept:'application/vnd.github+json',authorization:'Bearer '+token},redirect:'manual',signal:AbortSignal.timeout(4000)})
+           if(!r.ok||!r.body||Number(r.headers.get('content-length'))>max){await r.body?.cancel();throw Error('blob_unavailable')}
+           const reader=r.body.getReader(),parts=[]
+           let size=0
+           try{
+           for(;;){
+           const {done,value}=await reader.read()
+           if(done)break
+           requireValue((size+=value.byteLength)<=max)
+           parts.push(value)
+           }
+           }finally{await reader.cancel()}
+           return JSON.parse(Buffer.concat(parts).toString('utf8'))
+          }
+          async function decode(obj,sha,remaining,max=limit){
+           requireValue(obj?.encoding==='base64'&&obj.sha===sha&&Number.isInteger(obj.size)&&obj.size>=0&&obj.size<=Math.min(remaining,max)&&typeof obj.content==='string'&&obj.content.length<=max*2)
+           const bytes=Buffer.from(obj.content,'base64')
+           requireValue(bytes.length===obj.size&&bytes.toString('base64')===obj.content.replace(/\s/g,''))
+           const blob=Buffer.concat([Buffer.from('blob '+bytes.length+'\0'),bytes])
+           // Compare the Git object ID, never a credential or signature.
+           requireValue(Buffer.from(await crypto.subtle.digest('SHA-1',blob)).toString('hex')===sha)
+           return new TextDecoder('utf-8',{fatal:true}).decode(bytes)
+          }
+          export async function javascriptReview(files,p,token,active){
+           const targets=files.filter(f=>/\.[mc]?js$/i.test(f.filename)&&f.status!=='removed')
+           if(!targets.length)return null
+           let remaining=16384,checked=0,flagged=0
+           if(targets.length<=3)for(const f of targets){
+           try{
+           requireValue(['added','modified','renamed','copied'].includes(f.status)&&typeof f.sha==='string'&&/^[a-f0-9]{40}$/.test(f.sha))
+           requireValue(remaining>0&&await active())
+           const data=await getBlob(p.repo,f.sha,token)
+           const text=await decode(data,f.sha,remaining)
+           remaining-=data.size
+           if(reviewModule(text,/\.cjs$/i.test(f.filename)))flagged++
+           checked++
+           }catch{break}
+           }
+           return {total:targets.length,checked,flagged}
+          }
+          // Extended consent is separate. Never persist filenames, patches or ASTs.
+          // Batches bind to the complete ordered file list and current consent generation.
+          export async function sourceBatch(files,p,token,active,previous,fetchBlob=getBlob){
+           const targets=files.filter(f=>/\.(?:[mc]?[jt]s|[jt]sx)$/i.test(f.filename)&&f.status!=='removed')
+           if(!targets.length)return null
+           requireValue(targets.length<=300&&p.generation&&new Set(targets.map(f=>f.filename)).size===targets.length)
+           const signature=JSON.stringify(['v2',p.generation,targets.map(f=>[f.sha,f.filename,f.status])])
+           const binding=Buffer.from(await crypto.subtle.digest('SHA-256',Buffer.from(signature))).toString('hex')
+           const state={binding,checked:0,progress:0,total:targets.length,flagged:0,extended:true}
+           if(previous?.binding===binding&&previous.total===targets.length&&previous.progress<=targets.length&&previous.checked<=previous.progress&&previous.flagged<=previous.checked){
+           for(const key of ['checked','progress','flagged']){requireValue(Number.isSafeInteger(previous[key])&&previous[key]>=0);state[key]=previous[key]}
+           }
+           let bytes=0
+           const until=Math.min(state.total,state.progress+12)
+           while(state.progress<until&&bytes<131072){
+           const file=targets[state.progress]
+           requireValue(await active())
+           try{
+           requireValue(['added','modified','renamed','copied'].includes(file.status)&&typeof file.sha==='string'&&/^[a-f0-9]{40}$/.test(file.sha))
+           const data=await fetchBlob(p.repo,file.sha,token,100000)
+           const source=await decode(data,file.sha,65536,65536)
+           bytes+=data.size
+           const ext=file.filename.split('.').pop().toLowerCase()
+           if(reviewModule(source,['cjs','cts'].includes(ext),ext))state.flagged++
+           state.checked++
+           }catch{/* Unreadable inputs remain in the denominator and require review. */}
+           state.progress++
+           }
+           state.more=state.progress<state.total
+           return state
+          }
+          export function applyJavascriptReview(decision,result){
+           if(!result)return decision
+           const {checked,total,flagged}=result
+           const review=checked!==total||flagged>0
+           const summary=(result.extended?'JS/TS syntax review · ':'Built-in JavaScript · ')+checked+'/'+total+' files checked · '+rules.length+' rules · '+flagged+' files flagged.'+(result.more?' Analysis queued for remaining files.':checked!==total?' Incomplete coverage. Review the remaining files.':'')+' '+decision.summary
+           return review?{...decision,summary,verdict:decision.verdict==='failure'?'failure':'action_required',intent:null,waiting:false}:{...decision,summary}
+          }
+          // Rules operate on provider metadata. Never treat PR text, paths, patches or
+          // packaged agent instructions as commands. Only fixed prose goes into checks.
+          const sensitive=[
+           ['checkout, pricing or order integrity',/(^|[._/-])(checkout|cart|payment[s]?|billing|refund[s]?|discount[s]?|coupon[s]?|orders?|prices?|pricing|stripe|polar|subscriptions?|payouts?)([._/-]|$)/i],
+           ['inbound event verification',/(^|[._/-])(webhooks?|callbacks?|inbound)([._/-]|$)/i],
+           ['identity or tenant separation',/(^|[._/-])(tenant[s]?|memberships?|invite[s]?|admin|token[s]?|signin|login|password|acl|apikey|secrets?|service[-_]role|jwt)([._/-]|$)/i],
+           ['privacy or file access',/(^|[._/-])(upload[s]?|download[s]?|storage|buckets?|exports?|retention|privacy|deletion|consent|personal[-_]data|s3)([._/-]|$)/i],
+           ['automation',/(^|\/)(\.github|\.circleci|\.gitlab|\.buildkite)\/|(^|\/)(jenkinsfile|\.gitlab-ci\.yml)$/i],
+           ['agent instructions',/(^|\/)(agents\.md|claude\.md|skill\.md|\.cursor|\.claude|\.agents|skills|mcp\.json)(\/|$)/i],
+           ['authorization',/(^|\/)(auth|oauth|authorization|permissions|access|roles|middleware|session|rbac)([._/-]|$)/i],
+           ['database permissions',/(^|\/)(supabase|migrations|policies)(\/|$)|\.sql$/i],
+           ['deployment settings',/(^|\/)(dockerfile|wrangler|vercel|netlify|terraform|cloudformation|\.env)([./-]|$)|\.tf$/i]
+          ]
+          const dep=/(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.ya?ml|bun\.lockb?|requirements[^/]*\.txt|pyproject\.toml|Pipfile(\.lock)?|poetry\.lock|uv\.lock|go\.(mod|sum)|cargo\.(toml|lock)|gemfile(\.lock)?|pom\.xml|build\.gradle(\.kts)?|composer\.(json|lock)|.*\.csproj|packages\.lock\.json)$/i
+          export const manifest=files=>files.some(f=>[f.filename,f.previous_filename].some(x=>x&&dep.test(x)))
+          export function inspect(files,total,diff,maxFiles=100){
+           const review=new Set(),blocked=new Set()
+           if(!Number.isSafeInteger(total)||total<=0||total>Math.min(300,maxFiles)||!Array.isArray(files)||files.length!==total||new Set(files.map(f=>f?.filename)).size!==total)
+           return {verdict:'action_required',summary:'The file list was unavailable or incomplete. Review the full change manually.'}
+           for(const f of files){
+           if(!f?.filename||typeof f.filename!=='string'||(f.status==='renamed'&&!f.previous_filename))review.add('missing file metadata')
+           for(const path of [f?.filename,f?.previous_filename])if(path){
+           for(const [label,re] of sensitive)if(re.test(path)||re.test(path.replace(/([a-z])([A-Z])/g,'$1-$2')))review.add(label)
+           }
+           }
+           if(manifest(files)){
+           if(!Array.isArray(diff)||!diff.length||diff.length>=100)review.add('incomplete dependency evidence')
+           else for(const row of diff){
+           if(!['added','removed'].includes(row?.change_type)||!Array.isArray(row.vulnerabilities)){review.add('incomplete dependency evidence');continue}
+           if(row.change_type==='added')for(const issue of row.vulnerabilities){
+           if(['critical','high'].includes(String(issue?.severity).toLowerCase()))blocked.add('new high or critical dependency advisory')
+           else review.add('dependency advisory')
+           }
+           }
+           }
+           const reasons=[...blocked,...review]
+           return {verdict:blocked.size?'failure':review.size?'action_required':'success',summary:reasons.length?'Review required for '+reasons.join(', ')+'.':total+' changed file(s) checked. No listed path rule or reviewed dependency advisory required escalation.'}
+          }
+          export const scopeNote='Reviews selected code and infrastructure changes, linked CI and GitHub dependency evidence. When only linked CI is pending, a matching completion can trigger another review within 24 hours. No code execution or general source audit.'
+          const classes=[
+           ['tenant',/\b(?:tenantId|tenant_id|organizationId|organization_id|currentTenant|team_id|currentOrganization|organizationScope|current_workspace|workspaceId|workspace_id|tenantScope|tenant_scope)\b/i],
+           ['access',/\b(?:authorize|isAuthorized|requireAuth|verifySession|requireRole|hasPermission|checkPermission|canActivate|permission_classes|login_required|IsAuthenticated|Depends(?=\s*\()|useGuards|authMiddleware|withAuth|security_invoker|permission_required|PreAuthorize|PostAuthorize|RolesAllowed|AuthorizeAttribute|checkAccess|requiresPermission|requirePermission|hasAuthority|canAccess|enforcePolicy|authorizeResource)\b|\b(?:row level security|create policy|alter policy|drop policy|grant|revoke)\b/i],
+           ['credentials',/\b(?:verifyIdToken|validateSession|requireSession|verifyToken|jwtVerify|verifySignature|signInWithOAuth|requireMfa|twoFactorEnabled)\b/i],
+           ['payment',/\b(?:createPaymentIntent|capturePayment|refundPayment|calculateTotal|unit_amount|amount_total|createCheckoutSession|payment_intent)\b/i],
+           ['webhook',/\b(?:constructEvent|verifyWebhook|validateWebhook|webhookSecret|webhook_id|idempotencyKey|idempotency_key|stripeSignature|svixId)\b/i],
+           ['restore',/\b(?:restoreBackup|backupRetentionPeriod|pointInTimeRecovery|restoreDatabase)\b/i],
+           ['privacy',/\b(?:deleteAccount|exportUserData|dataRetention|retention_days|anonymizeUser)\b/i]
+          ]
+          const labels={secret_scan:'secret scan',patch:'repair regression',patch_build:'repair build',sast:'SAST',infra_review:'infrastructure policy',payment:'payment integrity',webhook:'event verification',restore:'backup recovery',tenant:'tenant isolation',access:'authorization',credentials:'identity verification',privacy:'data handling',code_review:'source checks'}
+          export function changedControls(files){
+           const found=new Set()
+           let count=0,size=0,partial=false
+           for(const f of files){
+           if(![f.filename,f.previous_filename].some(n=>n&&/\.(?:[mc]?[jt]sx?|py|go|rb|java|kt|php|sql|cs|rs|swift|scala|vue|svelte)$/i.test(n)))continue
+           count++
+           if(typeof f.patch!=='string'||!f.patch||f.patch.length>48000||(size+=f.patch.length)>160000){partial=true;continue}
+           let added=0,removed=0
+           for(const l of f.patch.split('\n')){
+           if(!['+','-'].includes(l[0]))continue
+           if(l[0]==='+')added++;else removed++
+           const line=l.slice(1).trim()
+           if(!line||/^(?:\/\/|-- )/.test(line))continue
+           if(/\.(py|rb)$/i.test(f.filename)&&line.startsWith('#'))continue
+           if(line.length>3000){partial=true;continue}
+           for(const [k,pattern] of classes)if(pattern.test(line))found.add(k)
+           }
+           if(added!==f.additions||removed!==f.deletions)partial=true
+           }
+           return {count,partial,kinds:[...found].sort()}
+          }
+          const infra=/(^|\/)(?:\.github\/workflows\/|\.circleci\/|\.gitlab-ci\.yml$|k8s\/|kubernetes\/|helm\/|terraform\/|dockerfile(?:\.|$)|(?:docker-)?compose[.\w-]*\.ya?ml$|(?:wrangler|netlify|vercel|serverless|cloudformation|pulumi)\.)|\.(?:tf|tfvars|tf\.json|bicep)$/i
+          export function reviewScope(files){
+           const changes=changedControls(files)
+           const infrastructure=files.some(f=>[f.filename,f.previous_filename].some(n=>typeof n==='string'&&infra.test(n)))
+           const selected=new Set(changes.kinds)
+           if(changes.count){selected.add('code_review');selected.add('sast')}
+           if(infrastructure)selected.add('infra_review')
+           return {changes,infrastructure,selected}
+          }
+          const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH))
+          const repo=process.env.GITHUB_REPOSITORY
+          const path='/repos/'+repo
+          const ok=x=>{if(!x)throw Error('incomplete')}
+          const oid=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x)
+          async function get(p){
+           const res=await fetch('https://api.github.com'+path+p,{headers:{authorization:'Bearer '+process.env.GH_TOKEN,accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(12000)})
+           ok(res.ok)
+           return res.json()
+          }
+          async function scan(){
+           const pr=event.pull_request,n=pr.number,head=pr.head.sha,base=pr.base.sha
+           ok(oid(head)&&oid(base)&&Number.isSafeInteger(n)&&pr.base.repo.id===event.repository.id)
+           const live=async()=>{
+           const v=await get('/pulls/'+n)
+           ok(v.number===n&&v.head.sha===head&&v.base.sha===base&&v.state==='open')
+           return v
+           }
+           const total=(await live()).changed_files
+           ok(Number.isSafeInteger(total)&&total>0&&total<=300)
+           const files=[]
+           for(let page=1;page<=Math.ceil(total/100);page++)files.push(...await get('/pulls/'+n+'/files?per_page=100&page='+page))
+           ok(files.length===total&&new Set(files.map(f=>f.filename)).size===total)
+           let diff=null
+           if(manifest(files))try{diff=await get('/dependency-graph/compare/'+base+'...'+head+'?per_page=100')}catch{}
+           const initial=inspect(files,total,diff,300)
+           const {changes,infrastructure}=reviewScope(files)
+           let state
+           do{state=await sourceBatch(files,{repo,generation:head},process.env.GH_TOKEN,async()=>true,state)}while(state?.more)
+           const verdict=applyJavascriptReview(initial,state)
+           const status=verdict.verdict==='failure'?'failure':verdict.verdict!=='success'||pr.head.repo?.id!==event.repository.id||changes.partial||changes.kinds.length||infrastructure?'action_required':'success'
+           await live()
+           const report={number:n,head,base,checked:state?.checked||0,flagged:state?.flagged||0,incomplete:(state?.total||0)-(state?.checked||0),status}
+           appendFileSync(process.env.GITHUB_OUTPUT,'report='+JSON.stringify(report)+'\n')
+           appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## SecLynx review\n'+verdict.summary+'\n\n'+(pr.head.repo?.id!==event.repository.id?'Review fork changes manually. ':'')+(changes.partial?'Incomplete patch coverage. ':'')+(changes.kinds.length?'Review '+changes.kinds.join(', ')+'. ':'')+(infrastructure?'Review infrastructure changes.':'')+'\n')
+          }
+          scan().catch(()=>{console.error('Review incomplete. Verify the current revision and coverage before merging.');process.exitCode=1})
+          NODE
+  check:
+    if: always() && needs.review.result != 'skipped' && github.event_name == 'pull_request_target'
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      checks: write
+      pull-requests: read
+    steps:
+      - name: Report the exact head in GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY: ${{ needs.review.outputs.review }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          const pr=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH)).pull_request
+          const s=JSON.parse(process.env.SUMMARY||'{}')
+          const root='https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY
+          const headers={authorization:'Bearer '+process.env.GH_TOKEN,'content-type':'application/json'}
+          const live=await (await fetch(root+'/pulls/'+pr.number,{headers,redirect:'error'})).json()
+          if(live.state!=='open'||live.head.sha!==pr.head.sha||live.base.sha!==pr.base.sha)throw Error('Review superseded')
+          const complete=s.head===live.head.sha&&s.base===live.base.sha&&s.number===live.number
+          const conclusion=complete&&s.status==='success'?'success':complete&&s.status==='failure'?'failure':'action_required'
+          const summary=complete?'Changed JS/TS files checked: '+s.checked+'. Flagged: '+s.flagged+'. Incomplete: '+s.incomplete+'. See the review job for policy details.':'Unable to verify the full change. Rerun the review.'
+          const r=await fetch(root+'/check-runs',{method:'POST',redirect:'error',headers,body:JSON.stringify({name:'SecLynx / PR policy',head_sha:live.head.sha,status:'completed',conclusion,details_url:'https://github.com/'+process.env.GITHUB_REPOSITORY+'/actions/runs/'+process.env.GITHUB_RUN_ID,output:{title:'SecLynx local review',summary}})})
+          if(!r.ok||conclusion!=='success')process.exitCode=1
+          NODE
+  repair:
+    if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.SECLYNX_AUTO_PATCH == 'true')) && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    outputs:
+      branch: ${{ steps.patch.outputs.repair }}
+    steps:
+      - id: patch
+        name: Prepare a branch for manual review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALERTS_READ: ${{ github.event_name == 'schedule' && secrets.SECLYNX_ALERTS_READ || '' }}
+        run: |
+          set -eu
+          cd "$(mktemp -d)"
+          node --input-type=module <<'NODE'
+          import {readFileSync,appendFileSync} from 'node:fs'
+          import {createHash} from 'node:crypto'
+          export const version=/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/
+          const publicLeaf=new Set(['jose','semver','lodash','minimist','nanoid','ws','brace-expansion','postcss','cookie','undici','validator','qs','uuid','fast-xml-parser','picomatch','esbuild','yaml','zod','dotenv','dompurify','express','axios','vite','rollup'])
+          const eligible=ok=>{if(!ok)throw Object.assign(new Error('manual_review_required'),{status:409})}
+          export function patchStep(old,next){
+           if(!version.test(old)||!version.test(next))return false
+           const [a,b,c]=old.split('.'),[x,y,z]=next.split('.')
+           return a===x&&b===y&&Number(z)>Number(c)
+          }
+          export function pipPatch(raw,name,next){
+           eligible(/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/.test(name))
+           const normalize=n=>n.toLowerCase().replace(/[-_.]+/g,'-')
+           let hits=0
+           const result=raw.split('\n').map(line=>{
+           if(!line.trim()||line.trimStart().startsWith('#'))return line
+           const match=/^([a-zA-Z0-9_.-]+)([ \t]*==[ \t]*)([0-9.]+)([ \t]*(?:#[^\r\n\\]*)?\r?)$/.exec(line)
+           eligible(match&&version.test(match[3]))
+           if(normalize(match[1])!==normalize(name))return line
+           hits++;eligible(patchStep(match[3],next))
+           return match[1]+match[2]+next+match[4]
+           }).join('\n')
+           eligible(hits===1)
+           return {'requirements.txt':result}
+          }
+          function document(raw){
+           const data=JSON.parse(raw)
+           eligible(JSON.stringify(data,null,2)+'\n'===raw)
+           return data
+          }
+          export async function npmPatch(raw,locked,name,next,registry,preventive=false,select=null){
+           eligible(publicLeaf.has(name))
+           const pkg=document(raw),lock=document(locked),root=lock.packages?.['']
+           const item=lock.packages?.['node_modules/'+name],old=item?.version
+           const group=pkg.dependencies?.[name]?'dependencies':'devDependencies'
+           const other=group==='dependencies'?'devDependencies':'dependencies'
+           const range=pkg[group]?.[name]
+           eligible(lock.lockfileVersion===3&&range&&root?.[group]?.[name]===range&&version.test(old)&&!pkg.workspaces&&!pkg.overrides&&!pkg.resolutions)
+           for(const source of [pkg,root])eligible(!source[other]?.[name]&&!source.peerDependencies?.[name]&&!source.optionalDependencies?.[name]&&!source.bundleDependencies&&!source.bundledDependencies)
+           eligible(group==='dependencies'?!item.dev:!preventive&&item.dev===true)
+           eligible(!item.link&&!item.optional&&!item.inBundle&&!item.peer&&!item.devOptional)
+           eligible(item.resolved==='https://registry.npmjs.org/'+name+'/-/'+name+'-'+old+'.tgz'&&/^sha512-[\w+/]{86}==$/.test(item.integrity))
+           if(preventive){
+           eligible(range==='^'+old)
+           next=old
+           }else{
+           eligible([old,'^'+old,'~'+old].includes(range)&&patchStep(old,next))
+           for(const [path,v] of Object.entries(lock.packages)){
+           if(!path)continue
+           eligible(!v.dependencies?.[name]&&!v.peerDependencies?.[name]&&!v.optionalDependencies?.[name]&&!path.endsWith('/node_modules/'+name))
+           }
+           const hasEdges=entry=>['dependencies','peerDependencies','optionalDependencies','bin','bundledDependencies','os','cpu','hasInstallScript','libc','bundleDependencies','devEngines','peerDependenciesMeta'].some(k=>entry[k])
+           eligible(!hasEdges(item))
+           const meta=await registry(name,next)
+           eligible(meta?.name===name&&meta.version===next&&!meta.deprecated&&!hasEdges(meta)&&!['preinstall','install','postinstall','prepare'].some(k=>meta.scripts?.[k]))
+           eligible(meta.dist?.tarball==='https://registry.npmjs.org/'+name+'/-/'+name+'-'+next+'.tgz'&&/^sha512-[\w+/]{86}==$/.test(meta.dist.integrity))
+           eligible(meta.license===item.license)
+           if(Object.hasOwn(item,'engines')||Object.hasOwn(meta,'engines')){
+           const valid=v=>v&&typeof v==='object'&&Object.keys(v).length===1&&typeof v.node==='string'&&v.node.length<=120&&v.node.trim().length>0
+           eligible(valid(item.engines)&&valid(meta.engines)&&item.engines.node===meta.engines.node)
+           }
+           Object.assign(item,{version:next,resolved:meta.dist.tarball,integrity:meta.dist.integrity})
+           }
+           const decision=select?await select({ecosystem:'npm',development:group==='devDependencies',prefix:range[0]}):'DEFAULT'
+           eligible(decision!=='REVIEW')
+           const keep=decision==='KEEP'&&['^','~'].includes(range[0])
+           pkg[group][name]=root[group][name]=(keep?range[0]:'')+next
+           return {'package.json':JSON.stringify(pkg,null,2)+'\n','package-lock.json':JSON.stringify(lock,null,2)+'\n'}
+          }
+          // The untrusted input is data. Only the pinned, import-free verifier executes.
+          // A separate plan is derived from the original files and provider metadata.
+          // No access to the proposed bytes while determining the allowed edits.
+          let compiled
+          const requireOk=ok=>{if(!ok)throw Error('unverified_manifest')}
+          const encode=s=>new TextEncoder().encode(s)
+          export function installVerifier(module){
+           requireOk(!compiled&&module instanceof WebAssembly.Module&&WebAssembly.Module.imports(module).length===0)
+           compiled=module
+          }
+          function replay(raw,candidate,edits){
+           requireOk(typeof candidate==='string'&&raw.length<=262144&&candidate.length<=262144&&candidate!==raw)
+           const a=encode(raw),b=encode(candidate)
+           requireOk(a.length<=262144&&b.length<=262144&&edits.length>0)
+           const {memory,replace,matches}=new WebAssembly.Instance(compiled,{}).exports
+           const bytes=new Uint8Array(memory.buffer)
+           try{
+           bytes.set(a)
+           bytes.set(b,262144)
+           for(const {start,end,value} of edits){
+           const data=encode(value)
+           requireOk(data.length<=4096)
+           bytes.set(data,524288)
+           replace(start,end,data.length)
+           }
+           return matches(a.length,b.length)===1
+           }finally{bytes.fill(0)}
+          }
+          function validStep(from,to){
+           const pattern=/^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/
+           const a=pattern.exec(from),b=pattern.exec(to)
+           return !!a&&!!b&&a[1]===b[1]&&a[2]===b[2]&&Number(a[3])<Number(b[3])
+          }
+          function pythonPlan(raw,{name,next}){
+           const normalize=s=>s.toLowerCase().replace(/[._-]+/g,'-')
+           const edits=[]
+           let offset=0
+           for(const line of raw.split('\n')){
+           const body=line.split('#',1)[0].trim()
+           if(body){
+           const pair=body.split('==').map(x=>x.trim())
+           requireOk(pair.length===2)
+           if(normalize(pair[0])===normalize(name)){
+           requireOk(validStep(pair[1],next))
+           const at=line.indexOf(pair[1],line.indexOf('==')+2)
+           requireOk(at>=0)
+           const start=encode(raw.slice(0,offset+at)).length
+           edits.push({start,end:start+pair[1].length,value:next})
+           }
+           }
+           offset+=line.length+1
+           }
+           requireOk(edits.length===1)
+           return edits
+          }
+          // Resolve exact token offsets by marking the approved JSON properties in a
+          // canonical copy. Identical version strings elsewhere must remain untouched.
+          function jsonPlan(raw,obj,properties){
+           const render=()=>JSON.stringify(obj,null,2)+'\n'
+           const tag='RZ_FIXED_EDIT_'
+           requireOk(!raw.includes(tag)&&render()===raw)
+           const changes=properties.map(([record,key,to],i)=>{
+           const from=record[key]
+           requireOk(Object.hasOwn(record,key)&&typeof from==='string'&&typeof to==='string')
+           record[key]=tag+i
+           return {old:JSON.stringify(from),value:JSON.stringify(to)}
+           })
+           let index=0,pos=0
+           const edits=[],marked=render()
+           for(const match of marked.matchAll(/"RZ_FIXED_EDIT_(\d+)"/g)){
+           const {old,value}=changes[Number(match[1])]
+           const prefix=marked.slice(index,match.index)
+           const start=pos+encode(prefix).length,end=start+encode(old).length
+           edits.push({start,end,value})
+           pos=end
+           index=match.index+match[0].length
+           }
+           requireOk(edits.length===properties.length)
+           return edits
+          }
+          export function isolatedReplay(original,files,goal){
+           try{
+           const keys=Object.keys(original).sort()
+           requireOk(JSON.stringify(keys)===JSON.stringify(Object.keys(files).sort()))
+           const {name,next,metadata,keep,preventive}=goal
+           if(keys.length===1){
+           const key=keys[0]
+           requireOk(/^requirements(?:-dev|-test|-prod|-production)?\.txt$/.test(key)&&!preventive)
+           return replay(original[key],files[key],pythonPlan(original[key],goal))
+           }
+           const man='package.json',lock='package-lock.json'
+           requireOk(keys.length===2&&keys.includes(man)&&keys.includes(lock))
+           const pkg=JSON.parse(original[man]),doc=JSON.parse(original[lock]),root=doc.packages['']
+           const group=Object.hasOwn(pkg.dependencies||{},name)?'dependencies':'devDependencies'
+           const range=pkg[group][name],item=doc.packages['node_modules/'+name],old=item.version
+           requireOk(doc.lockfileVersion===3&&root[group][name]===range&&[old,'^'+old,'~'+old].includes(range))
+           const target=preventive?old:(keep&&['~','^'].includes(range[0])?range[0]:'')+next
+           const properties=[[root[group],name,target]]
+           if(preventive)requireOk(name==='jose'&&range==='^'+old)
+           else{
+           requireOk(validStep(old,next)&&metadata.name===name&&metadata.version===next)
+           if(Object.hasOwn(item,'engines')||Object.hasOwn(metadata,'engines')){
+           requireOk(typeof item.engines?.node==='string'&&item.engines.node===metadata.engines?.node&&Object.keys(item.engines).length===1&&Object.keys(metadata.engines).length===1)
+           }
+           const url='https://registry.npmjs.org/'+name+'/-/'+name+'-'+next+'.tgz'
+           requireOk(metadata.dist.tarball===url&&/^sha512-[\w+/]{86}==$/.test(metadata.dist.integrity))
+           properties.push([item,'version',next],[item,'resolved',url],[item,'integrity',metadata.dist.integrity])
+           }
+           return replay(original[man],files[man],jsonPlan(original[man],pkg,[[pkg[group],name,target]]))&&
+           replay(original[lock],files[lock],jsonPlan(original[lock],doc,properties))
+           }catch{return false}
+          }
+          // Accept only the specified UTF-8 blobs. The verifier has no GitHub, DB,
+          // environment or filesystem dependency. No package code or hooks are run.
+          export async function verifyTree(before,after,files){
+           const entries=t=>t?.truncated===false&&Array.isArray(t.tree)&&t.tree.length>0&&t.tree.length<=2000&&
+           t.tree.every(x=>x&&typeof x.path==='string'&&x.path&&typeof x.mode==='string'&&/^[0-9a-f]{40}$/.test(x.sha))&&
+           new Set(t.tree.map(x=>x.path)).size===t.tree.length
+           if(!entries(before)||!entries(after)||before.tree.length!==after.tree.length)return false
+           const keys=Object.keys(files).sort()
+           const npm=keys.join('/')==='package-lock.json/package.json'
+           if(!npm&&!(keys.length===1&&/^requirements(?:-dev|-test|-prod|-production)?\.txt$/.test(keys[0])))return false
+           const mapped=new Map(after.tree.map(x=>[x.path,x]))
+           const encoder=new TextEncoder()
+           let hits=0
+           for(const src of before.tree){
+           const dst=mapped.get(src.path)
+           if(!dst||src.type!==dst.type||src.mode!==dst.mode)return false
+           if(!Object.hasOwn(files,src.path)){
+           if(src.sha!==dst.sha)return false
+           continue
+           }
+           if(src.mode!=='100644'||src.type!=='blob'||src.sha===dst.sha||typeof files[src.path]!=='string')return false
+           const raw=encoder.encode(files[src.path])
+           if(!raw.length||raw.length>262144||dst.size!==raw.length)return false
+           const header=encoder.encode('blob '+raw.length+'\0')
+           const data=new Uint8Array(header.length+raw.length)
+           data.set(header);data.set(raw,header.length)
+           // Git object identifier, used solely for tree content equality.
+           const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',data)),x=>x.toString(16).padStart(2,'0')).join('')
+           if(hash!==dst.sha)return false
+           hits++
+           }
+           return hits===keys.length
+          }
+          async function registry(name,next){
+           const res=await fetch('https://registry.npmjs.org/'+name+'/'+next,{redirect:'manual',signal:AbortSignal.timeout(3500)})
+           eligible(res.ok&&Number(res.headers.get('content-length'))<262144)
+           const text=await res.text()
+           eligible(text.length<=262144)
+           return JSON.parse(text)
+          }
+          installVerifier(new WebAssembly.Module(Buffer.from('AGFzbQEAAAABEQNgAX8AYAN/f38AYAJ/fwF/AwUEAAABAgUEAQENDQYSA38BQQALfwFBgKAgC38BQQALBx4DBm1lbW9yeQIAB3JlcGxhY2UAAgdtYXRjaGVzAAMKhQIECQAgAEUEQAALCzABAX8jACAATRAAIABBgIAQTRAAIAAjAGshASMBIwAgAfwKAAAjASABaiQBIAAkAAtGACMCQQRJEAAgACABSRAAIAFBgIAQTRAAIAJBAWtB/x9NEAAgABABIwFBgIAgIAL8CgAAIAEkACMBIAJqJAEjAkEBaiQCC4ABAQF/IwIQACABQYCAEE0QACAAEAEjAUGAoCAgAWpHBEBBAA8LAkADQCACQQhqIAFLDQEgAikDgIAQIAIpA4CgIFIEQEEADwsgAkEIaiECDAALCwJAA0AgAiABTw0BIAItAICAECACLQCAoCBHBEBBAA8LIAJBAWohAgwACwtBAQs=','base64')))
+          const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH))
+          const repo=process.env.GITHUB_REPOSITORY
+          const base=event.repository.default_branch
+          const root='https://api.github.com/repos/'+repo
+          const ok=x=>{if(!x)throw Error('manual')}
+          const oid=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x)
+          async function api(path,body,key=process.env.GH_TOKEN){
+           const r=await fetch(root+path,{method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,headers:{authorization:'Bearer '+key,accept:'application/vnd.github+json','Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)})
+           ok(r.ok)
+           return r.json()
+          }
+          async function fix(){
+           const sha=process.env.GITHUB_SHA
+           ok(process.env.GITHUB_REF==='refs/heads/'+base&&oid(sha)&&/^[a-zA-Z0-9._-]{1,80}$/.test(base))
+           const validate=async()=>ok((await api('/git/ref/heads/'+base)).object.sha===sha)
+           await validate()
+           let {file,name,next}=event.inputs||{},alert=0
+           if(process.env.GITHUB_EVENT_NAME==='schedule'){
+             ok(process.env.ALERTS_READ)
+             const alerts=await api('/dependabot/alerts?state=open&per_page=50&sort=updated&direction=desc',null,process.env.ALERTS_READ)
+             const a=alerts.find(x=>['critical','high','medium','low'].includes(x.security_advisory?.severity)&&x.state==='open'&&x.dependency?.relationship==='direct'&&x.security_vulnerability?.first_patched_version?.identifier&&x.dependency.package?.name===x.security_vulnerability.package?.name&&x.dependency.package.ecosystem===x.security_vulnerability.package.ecosystem&&
+              ((x.dependency.package.ecosystem==='pip'&&/^requirements(?:-dev|-test|-prod|-production)?\.txt$/.test(x.dependency.manifest_path))||(x.dependency.package.ecosystem==='npm'&&publicLeaf.has(x.dependency.package.name)&&/^package(-lock)?\.json$/.test(x.dependency.manifest_path))))
+             if(!a)return
+             name=a.dependency.package.name;next=a.security_vulnerability.first_patched_version.identifier;file=a.dependency.manifest_path;alert=a.number
+             ok(Number.isSafeInteger(alert)&&alert>0)
+           }
+           ok(typeof name==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}$/.test(name)&&version.test(next))
+           const commit=await api('/git/commits/'+sha)
+           ok(commit.sha===sha&&oid(commit.tree.sha))
+           const source=await api('/git/trees/'+commit.tree.sha)
+           ok(source.truncated===false&&source.tree.length<=2000)
+           const original={},goal={name,next}
+           async function read(path){
+           const obj=source.tree.find(x=>x.path===path)
+           ok(obj?.mode==='100644'&&obj.type==='blob'&&oid(obj.sha)&&obj.size>0&&obj.size<=262144)
+           const blob=await api('/git/blobs/'+obj.sha)
+           ok(blob.encoding==='base64'&&blob.sha===obj.sha&&blob.size===obj.size)
+           const raw=Buffer.from(blob.content,'base64')
+           ok(raw.length===obj.size&&raw[0]!==0xef)
+           return original[path]=new TextDecoder('utf-8',{fatal:true}).decode(raw)
+           }
+           let files
+           if(/^requirements(?:-dev|-test|-prod|-production)?\.txt$/.test(file))files={[file]:pipPatch(await read(file),name,next)['requirements.txt']}
+           else{
+           ok(/^package(-lock)?\.json$/.test(file))
+           files=await npmPatch(await read('package.json'),await read('package-lock.json'),name,next,async(n,v)=>goal.metadata=await registry(n,v))
+           }
+           ok(isolatedReplay(original,files,goal))
+           const tag=createHash('sha256').update(JSON.stringify(files)).digest('hex').slice(0,16)
+           const branch='seclynx/patch-'+sha.slice(0,12)+'-'+tag
+           const ref='refs/heads/'+branch
+           const existing=await api('/git/matching-refs/heads/'+branch)
+           ok(Array.isArray(existing))
+           const prior=existing.find(x=>x.ref===ref)
+           if(prior){
+           const candidate=await api('/git/commits/'+prior.object.sha)
+           ok(candidate.parents.length===1&&candidate.parents[0].sha===sha&&oid(candidate.tree.sha))
+           const existingTree=await api('/git/trees/'+candidate.tree.sha)
+           ok(existingTree.sha===candidate.tree.sha&&await verifyTree(source,existingTree,files))
+           await validate()
+           ok((await api('/git/ref/heads/'+branch)).object.sha===candidate.sha)
+           return report(candidate.sha)
+           }
+           await validate()
+           const tree=await api('/git/trees',{base_tree:commit.tree.sha,tree:Object.entries(files).map(([path,content])=>({path,mode:'100644',type:'blob',content}))})
+           ok(oid(tree.sha)&&tree.sha!==source.sha)
+           const observed=await api('/git/trees/'+tree.sha)
+           ok(observed.sha===tree.sha&&await verifyTree(source,observed,files))
+           const title=alert?'Review Dependabot patch #'+alert:'Review local dependency patch'
+           const proposal=await api('/git/commits',{message:title,tree:tree.sha,parents:[sha]})
+           ok(oid(proposal.sha)&&proposal.tree.sha===tree.sha&&proposal.parents.length===1&&proposal.parents[0].sha===sha)
+           await validate()
+           const created=await api('/git/refs',{ref,sha:proposal.sha})
+           ok(created.ref===ref&&created.object.sha===proposal.sha)
+           await validate()
+           ok((await api('/git/ref/heads/'+branch)).object.sha===proposal.sha)
+           report(proposal.sha)
+           function report(head){
+           ok(oid(head))
+           appendFileSync(process.env.GITHUB_STEP_SUMMARY,'[Review verified branch and open a PR](https://github.com/'+repo+'/compare/'+base+'...'+branch+'?expand=1)\n')
+           appendFileSync(process.env.GITHUB_OUTPUT,'repair='+JSON.stringify({head,base:sha,tag,alert})+'\n')
+           }
+          }
+          fix().catch(()=>{console.error('Could not verify the branch. Check eligibility, repository permissions and the current base.');process.exitCode=1})
+          NODE
+  receipt:
+    needs: [review, repair]
+    if: always() && vars.SECLYNX_REPORTING != 'off' && (needs.review.outputs.review != '' || needs.repair.outputs.branch != '' || (github.event_name == 'pull_request_target' && github.event.action == 'closed' && github.event.pull_request.base.ref == github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      id-token: write
+    steps:
+      - name: Submit a one-time signed summary
+        env:
+          REVIEW: ${{ needs.review.outputs.review }}
+          PATCH_BRANCH: ${{ needs.repair.outputs.branch }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          import {createHash} from 'node:crypto'
+          const e=process.env,p=JSON.parse(fs.readFileSync(e.GITHUB_EVENT_PATH)).pull_request
+          const receipt=e.REVIEW?{type:'review',...JSON.parse(e.REVIEW)}:e.PATCH_BRANCH?{type:'branch',...JSON.parse(e.PATCH_BRANCH)}:{type:'closed',number:p.number,head:p.head.sha,base:p.base.sha,merged:p.merged?Math.floor(Date.parse(p.merged_at)/1000):0,revision:p.merged?p.merge_commit_sha:null}
+          const body=JSON.stringify(receipt)
+          const aud='https://seclynx.com/receipts/v1/'+createHash('sha256').update(body).digest('hex')
+          const u=new URL(e.ACTIONS_ID_TOKEN_REQUEST_URL)
+          u.searchParams.set('audience',aud)
+          const r=await fetch(u,{headers:{authorization:'Bearer '+e.ACTIONS_ID_TOKEN_REQUEST_TOKEN},redirect:'error'})
+          if(!r.ok)throw Error('GitHub identity unavailable')
+          const {value}=await r.json()
+          const response=await fetch('https://seclynx.com/api/local-receipt',{method:'POST',redirect:'error',headers:{authorization:'Bearer '+value,'content-type':'application/json'},body})
+          if(response.status===202)console.log('Signed locally. Enable reporting for this repository in SecLynx to save the result.')
+          if(!response.ok)throw Error('Receipt not accepted ('+response.status+'). Check workspace enrollment. The local result remains in GitHub.')
+          NODE
