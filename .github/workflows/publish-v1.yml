@@ -1,0 +1,31 @@
+name: Publish verified runner v1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v1.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'seclynx-app/workflow-releases' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: write
+    steps:
+      - name: Verify fixed public bytes before first publication
+        run: |
+          curl --fail --silent --show-error --proto '=https' -o seclynx.yml https://raw.githubusercontent.com/seclynx-app/workflow-releases/d8ec7782a27cd235ef6badeeebfcb0e9c6c170cb/seclynx.yml
+          echo '26edbdad4893eceb1314b66ead1ea6afef4515731bc0d9fac4683de765c9257e  seclynx.yml' | sha256sum --check
+          cat > signer.pem <<'EOF'
+          -----BEGIN PUBLIC KEY-----
+          MCowBQYDK2VwAyEAP/Jr+GFaBkpOoNm7YkxECpsivUgjWhWeAXP/D1ADcVo=
+          -----END PUBLIC KEY-----
+          EOF
+          printf '%s' '/rR65Pv36UIkOD/gQBGPpbqWPg7vHlyQJKb6Q7Pe9pQd5MFtWtoUHeWEpI4vqebvq7cvEMrSzNS/XFPagPIgCw==' | openssl base64 -d -A > signature.bin
+          openssl pkeyutl -verify -pubin -inkey signer.pem -rawin -in seclynx.yml -sigfile signature.bin
+      - name: Create v1.0.0 without replacing any existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.0 seclynx.yml --repo seclynx-app/workflow-releases --target cb1512edafb2cf1b6d53ad7cf3f98aa9f5f7ab0f --title "SecLynx customer workflow 1.0.0" --notes "Download seclynx.yml. Review the workflow before installing. Verify with the instructions in the tagged README. SHA-256 26edbdad4893eceb1314b66ead1ea6afef4515731bc0d9fac4683de765c9257e."
